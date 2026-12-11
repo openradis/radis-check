@@ -1,0 +1,40 @@
+{
+  "id": "bhv-04-no-store-with-targeted-field-is-stored",
+  "name": "no-store + CDN-Cache-Control: shared cache stores (RFC 9213 example)",
+  "required": true,
+  "spec": "delivery-profile §3.2.1 rule 2; RFC 9213 §3.1",
+  "rationale": "RFC 9213's own worked example, on the wire: Cache-Control: no-store beside CDN-Cache-Control: max-age=600 means the targeted cache MAY store the response for ten minutes while every other cache MUST NOT store it at all. A consumer that treats the combination as contradictory — or that lets no-store veto the targeted field — is not implementing RFC 9213's precedence rule, and the profile explicitly forbids that reading.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-04/edge-only",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cdn-cache-control": "max-age=600"
+      },
+      "body": "edge-only-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-04/edge-only",
+      "expect": { "status": 200, "body": "edge-only-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-04/edge-only",
+      "expect": {
+        "status": 200,
+        "body": "edge-only-1",
+        "origin_delta": 0,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-04/edge-only", "count": 1 }
+  ]
+}

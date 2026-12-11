@@ -1,0 +1,260 @@
+{
+  "id": "bhv-06-piggyback-group-invalidation",
+  "name": "piggybacked invalidation honors method semantics and every repeated field line",
+  "required": true,
+  "spec": "delivery-profile §3.3.1 parsing rule 8, §3.3.2 consumer rules 1-2, §3.3.6 rule 1; RFC 9875 §3; RFC 9110 §5.3, §9.2.1",
+  "rationale": "RFC 9875's baseline binding is deliberately asymmetric: Cache-Group-Invalidation on a response to a safe request must be ignored, while the same field on a response to an unsafe request invalidates regardless of the response status. The first half sends the same 500 response through GET and POST: GET must leave the warm article untouched, then POST must extinguish it even though the mutation reports failure. The GET/500 leg rejects trusting safe error responses, and the POST/500 leg rejects conditioning unsafe-method invalidation on success. A separate cacheable GET/200 leg below requires the warmed grouped response to retain the same body without an origin request; Cache-Status must be present but its optional hit parameter is not required. This rejects consumers that invalidate for an unsafe method OR a successful status, and consumers that improperly invalidate while storing a safe response. The second half carries two Cache-Group-Invalidation field lines on one unsafe response. The article belongs to a group named only on the first line and the index to a group named only on the second, so requiring both to refetch proves every line was combined and parsed; an implementation reading only the first or last cannot pass accidentally. Warm-hit checks before each mutation prove the objects were actually stored, and the narrow first invalidation leaving the index alone proves invalidation is precise rather than a flush. A third leg isolates that same repeated-line requirement from every other rule this scenario checks: two freshly warmed entries, each a member of a group named on only one of two Cache-Group-Invalidation field lines carried by a single unsafe response, must both refetch. delivery-profile.md §3.3.2 gives Cache-Group-Invalidation the identical wire syntax and \"the identical parsing rules given in §3.3.1\" as Cache-Groups — which is what makes §3.3.1 parsing rule 8's combine-before-parse requirement bind here too, per RFC 9110 §5.3's list-based field semantics. The second entry's assertion is the one that matters: a consumer that honors only the first field line passes the first entry's refetch by accident and is caught only when the second entry's group, named solely on the line it dropped, is checked next — exactly the shape of the 2026-08-11 hardening audit's COR-01 finding, reproduced here on the consumer's response-parsing boundary instead of radis-sync's request boundary.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-06/article",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv06:article:1\", \"bhv06:articles:index\""
+      },
+      "body": "article-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-06/index",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv06:index:only\", \"bhv06:articles:index\""
+      },
+      "body": "index-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-06/edit-article",
+      "status": 500,
+      "headers": {
+        "cache-control": "no-store",
+        "cache-group-invalidation": "\"bhv06:article:1\""
+      },
+      "body": "failed-edit-article-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-06/edit-index",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cache-group-invalidation": [
+          "\"bhv06:article:1\"",
+          "\"bhv06:index:only\""
+        ]
+      },
+      "body": "edited-index-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/article",
+      "expect": { "status": 200, "body": "article-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/index",
+      "expect": { "status": 200, "body": "index-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/article",
+      "expect": { "status": 200, "body": "article-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/edit-article",
+      "expect": {
+        "status": 500,
+        "body": "failed-edit-article-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/article",
+      "expect": { "status": 200, "body": "article-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "method": "POST",
+      "path": "/bhv-06/edit-article",
+      "body": "the article changed",
+      "expect": {
+        "status": 500,
+        "body": "failed-edit-article-2",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/article",
+      "expect": {
+        "status": 200,
+        "body": "article-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/index",
+      "expect": { "status": 200, "body": "index-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "method": "POST",
+      "path": "/bhv-06/edit-index",
+      "body": "the index changed",
+      "expect": { "status": 200, "body": "edited-index-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/index",
+      "expect": { "status": 200, "body": "index-2", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/article",
+      "expect": { "status": 200, "body": "article-3", "origin_delta": 1 }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-06/article", "count": 3 },
+    { "step": "expect-origin-hits", "route": "/bhv-06/index", "count": 2 },
+    { "step": "expect-origin-hits", "route": "/bhv-06/edit-article", "count": 2 },
+    { "step": "expect-origin-hits", "route": "/bhv-06/edit-index", "count": 1 },
+    {
+      "step": "origin-program",
+      "route": "/bhv-06/r1",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv06:rep-a\""
+      },
+      "body": "r1-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-06/r2",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv06:rep-b\""
+      },
+      "body": "r2-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/r1",
+      "expect": { "status": 200, "body": "r1-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/r1",
+      "expect": { "status": 200, "body": "r1-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/r2",
+      "expect": { "status": 200, "body": "r2-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/r2",
+      "expect": { "status": 200, "body": "r2-1", "origin_delta": 0 }
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-06/safe-200",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-group-invalidation": "\"bhv06:rep-a\""
+      },
+      "body": "safe-response-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/safe-200",
+      "expect": { "status": 200, "body": "safe-response-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/r1",
+      "expect": {
+        "status": 200,
+        "body": "r1-1",
+        "origin_delta": 0,
+        "headers": [
+          { "name": "cache-status", "present": true }
+        ]
+      }
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-06/invalidate-both",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cache-group-invalidation": [
+          "\"bhv06:rep-a\"",
+          "\"bhv06:rep-b\""
+        ]
+      },
+      "body": "invalidated-both-${n}"
+    },
+    {
+      "step": "request",
+      "method": "POST",
+      "path": "/bhv-06/invalidate-both",
+      "body": "invalidate both entries",
+      "expect": {
+        "status": 200,
+        "body": "invalidated-both-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/r1",
+      "expect": {
+        "status": 200,
+        "body": "r1-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-06/r2",
+      "expect": {
+        "status": 200,
+        "body": "r2-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-06/r1", "count": 2 },
+    { "step": "expect-origin-hits", "route": "/bhv-06/r2", "count": 2 },
+    { "step": "expect-origin-hits", "route": "/bhv-06/invalidate-both", "count": 1 }
+  ]
+}

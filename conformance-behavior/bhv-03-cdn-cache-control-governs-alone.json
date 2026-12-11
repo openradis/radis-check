@@ -1,0 +1,78 @@
+{
+  "id": "bhv-03-cdn-cache-control-governs-alone",
+  "name": "CDN-Cache-Control governs alone (Cache-Control ignored when valid)",
+  "required": true,
+  "spec": "delivery-profile §3.2, §3.2.1 rule 2; RFC 9213 §2.2",
+  "rationale": "RFC 9213 defines precedence, not merging: a valid targeted field supplies the *entire* caching policy and Cache-Control is then ignored. Two routes make that observable in both directions. The first gives the edge a longer lifetime than the browser — a cache that read Cache-Control would have expired it. The second gives the edge a *shorter* lifetime and no stale windows, while Cache-Control offers a long max-age and both stale-* windows — a cache that merged the two would serve a stale body instead of refetching. Only a cache that reads CDN-Cache-Control and nothing else passes both.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-03/longer-at-the-edge",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=1, stale-while-revalidate=300",
+        "cdn-cache-control": "max-age=60"
+      },
+      "body": "longer-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-03/shorter-at-the-edge",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300, stale-while-revalidate=300, stale-if-error=300",
+        "cdn-cache-control": "max-age=1"
+      },
+      "body": "shorter-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-03/longer-at-the-edge",
+      "expect": { "status": 200, "body": "longer-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-03/shorter-at-the-edge",
+      "expect": { "status": 200, "body": "shorter-1", "origin_delta": 1 }
+    },
+    {
+      "step": "sleep",
+      "ms": 1400,
+      "reason": "one second of wall-clock time must pass so that Cache-Control's max-age=1 has expired on the first route and CDN-Cache-Control's max-age=1 has expired on the second; the contradiction between the two fields is only observable after that"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-03/longer-at-the-edge",
+      "expect": {
+        "status": 200,
+        "body": "longer-1",
+        "origin_delta": 0,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-03/longer-at-the-edge",
+      "count": 1
+    },
+    {
+      "step": "request",
+      "path": "/bhv-03/shorter-at-the-edge",
+      "expect": {
+        "status": 200,
+        "body": "shorter-2",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-03/shorter-at-the-edge",
+      "count": 2
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "id": "bhv-23-repeated-cache-group-invalidation-lines-on-an-out-of-band-request-are-combined",
+  "name": "two Cache-Group-Invalidation field lines on a §5 out-of-band request are combined, and both groups are invalidated",
+  "required": true,
+  "requires": ["invalidation-authentication"],
+  "spec": "delivery-profile §3.3.1 parsing rule 8, §5.2",
+  "rationale": "§5.2 reuses Cache-Group-Invalidation's existing field syntax and semantics for the out-of-band endpoint precisely so the same parsing code path handles both bindings — which means §3.3.1 rule 8's combining requirement applies here exactly as it does to a piggybacked response. 'bhv-06' and 'bhv-18' already prove this on the response side; this scenario is the request side, and the two are a genuinely different code path in any implementation that reads request headers and response headers through different plumbing (the defect this closes: two of this project's own components read only one line, one on each side, independently). Two unrelated groups are named on two separate field lines in one out-of-band call; a consumer that reads only the first line invalidates 'bhv23:alpha' and leaves 'bhv23:beta' servable, while a consumer that reads only the last line does the reverse. Only combining both lines into one List before parsing invalidates both. Anti-vacuity: all four warm-hit assertions fail against a cache that stores nothing; the alpha refetch after the call fails against a consumer that dropped the first line, and the beta refetch fails against a consumer that dropped the second — between the two, no partial implementation of rule 8 on this surface can pass.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-23/alpha",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv23:alpha\""
+      },
+      "body": "alpha-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-23/beta",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv23:beta\""
+      },
+      "body": "beta-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-23/alpha",
+      "expect": { "status": 200, "body": "alpha-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-23/alpha",
+      "expect": { "status": 200, "body": "alpha-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-23/beta",
+      "expect": { "status": 200, "body": "beta-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-23/beta",
+      "expect": { "status": 200, "body": "beta-1", "origin_delta": 0 }
+    },
+    {
+      "step": "invalidate",
+      "header_lines": ["\"bhv23:alpha\"", "\"bhv23:beta\""],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": { "status": 204 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-23/alpha",
+      "expect": { "status": 200, "body": "alpha-2", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-23/alpha",
+      "expect": { "status": 200, "body": "alpha-2", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-23/beta",
+      "expect": { "status": 200, "body": "beta-2", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-23/beta",
+      "expect": { "status": 200, "body": "beta-2", "origin_delta": 0 }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-23/alpha", "count": 2 },
+    { "step": "expect-origin-hits", "route": "/bhv-23/beta", "count": 2 }
+  ]
+}

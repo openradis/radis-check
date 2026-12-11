@@ -1,0 +1,49 @@
+{
+  "id": "bhv-01-miss-store-hit",
+  "name": "miss → store → hit",
+  "required": true,
+  "spec": "delivery-profile §3.1, §3.4; RFC 9111 §4",
+  "rationale": "The floor every other scenario stands on: a response that declares an explicit freshness lifetime is stored, and the second request for it is answered without touching the origin. The origin request counter is the proof — a Cache-Status saying 'hit' is a claim, a stationary origin counter is evidence.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-01/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=60",
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "method": "GET",
+      "path": "/bhv-01/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 1,
+        "headers": [
+          { "name": "cache-status", "present": true }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "method": "GET",
+      "path": "/bhv-01/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 0,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-01/resource", "count": 1 }
+  ]
+}

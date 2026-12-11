@@ -1,0 +1,35 @@
+{
+  "id": "bhv-13-collapse-invariant",
+  "name": "100 concurrent cold requests produce one origin fetch",
+  "required": true,
+  "spec": "delivery-profile §7.1 (single-flight collapsing: MUST for consumer conformance)",
+  "rationale": "Single-flight collapsing on cold same-key concurrency is a MUST for consumer-profile conformance (§7.1): N concurrent requests for the same uncached key result in at most one origin request. Without it, invalidating a hot group produces one origin request per client rather than one per key, defeating §7.1's amplification mitigation. The origin is slow on purpose (400 ms), so every request in the burst is guaranteed to overlap the first one's fetch; every client must also observe the same representation, since a collapse that hands different bodies to different waiters has not collapsed anything.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-13/slow",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=60"
+      },
+      "body": "slow-${n}",
+      "delay_ms": 400
+    },
+    {
+      "step": "burst",
+      "method": "GET",
+      "path": "/bhv-13/slow",
+      "count": 100,
+      "expect": {
+        "status": 200,
+        "same_body": true,
+        "origin_delta_max": 1
+      }
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-13/slow",
+      "count": 1
+    }
+  ]
+}

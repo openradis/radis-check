@@ -1,0 +1,45 @@
+{
+  "id": "bhv-02-max-age-expiry-refetch",
+  "name": "Cache-Control max-age is honored, and expiry refetches",
+  "required": true,
+  "spec": "delivery-profile §3.1 rule 3; RFC 9111 §4.2",
+  "rationale": "A freshness lifetime is a promise in both directions: reuse within it, and stop reusing after it. A cache that only honored the first half would pass a miss→hit check while serving a two-day-old price. The four-second TTL leaves margin for Date second truncation and the controlled-run request latency (less than one second end to end). The sleep explicitly crosses that lifetime; unbounded latency or scheduling pauses are outside this fixture's preconditions. The response offers stale-if-error, but the origin remains healthy: the expired read must fetch the next body. This rejects treating stale-if-error as stale-while-revalidate without requiring either stale extension.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-02/resource",
+      "status": 200,
+      "headers": { "cache-control": "public, max-age=4, stale-if-error=300" },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-02/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-02/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "sleep",
+      "ms": 4400,
+      "reason": "the max-age=4 freshness lifetime must elapse before the final request requires validation or refetch (§3.1 rule 3, RFC 9111 §4.2)"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-02/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-2",
+        "origin_delta": 1
+      }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-02/resource", "count": 2 }
+  ]
+}

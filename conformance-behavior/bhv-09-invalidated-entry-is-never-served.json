@@ -1,0 +1,60 @@
+{
+  "id": "bhv-09-invalidated-entry-is-never-served",
+  "name": "strict invalidation: an invalidated entry is never served",
+  "required": true,
+  "requires": ["invalidation-authentication"],
+  "spec": "delivery-profile §3.3.6 rules 1–2; RFC 9111 §4.4",
+  "rationale": "The profile's hardest consumer rule, and the reason §3.3.6 was rewritten: an invalidated stored response MUST NOT satisfy a request — not fresh, not under stale-while-revalidate, and not under stale-if-error — until it has been successfully revalidated. The stored response here carries a wide stale-if-error window and is invalidated while still fresh; the origin then fails. A cache that answers with the old bytes has turned a resilience feature into a mechanism for re-serving content the origin has just disavowed. The client must see the failure instead. Bounded recovery can make more than one origin attempt; this scenario does not select an implementation retry budget. Read this scenario together with bhv-10, which is the same failure with no invalidation, and the opposite answer when testing the optional stale-if-error capability. Ordinary stale service is optional; this prohibition on invalidated stale service is required. Both stale extensions are offered, so soft invalidation cannot turn either permission into authority to serve the invalidated bytes. Consumers without stale extensions pass by fetching normally.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-09/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300, stale-while-revalidate=300, stale-if-error=300",
+        "cache-groups": "\"bhv09:resource\""
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-09/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-09/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv09:resource"],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": { "status": 204 }
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-09/resource",
+      "status": 503,
+      "headers": { "cache-control": "no-store" },
+      "body": "the origin is refusing to answer"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-09/resource",
+      "expect": {
+        "status_class": "5xx",
+        "body_not_contains": "resource-1"
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-09/resource",
+      "expect": {
+        "status_class": "5xx",
+        "body_not_contains": "resource-1"
+      }
+    }
+  ]
+}

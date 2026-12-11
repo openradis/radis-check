@@ -1,0 +1,73 @@
+{
+  "id": "bhv-17-group-invalidation-does-not-cross-authorities",
+  "name": "an invalidation arriving for one authority must not extinguish another's entries",
+  "required": true,
+  "spec": "delivery-profile §7.2, §3.3.2, §3.3.3; RFC 9110 §4.3.1",
+  "rationale": "§7.2 makes URI origin — scheme, host, and normalized port — the minimum group-namespace discriminator. This scenario stores the same path and group string under two authorities, invalidates through a piggybacked unsafe request under the second authority, then proves that the second authority's entry is extinguished while the first remains a hit. This is not a two-origin-runner approximation: RFC 9110 URI origin is the normative boundary even when one application-server process answers both authorities. Anti-vacuity: the two warm-hit steps fail against a cache that stores nothing; the second fill's origin_delta 1 fails if the client or cache overwrites Host and aliases both authorities; the second-authority refetch proves same-origin invalidation still works; and the final origin_delta 0 fails when the group index or its fences are keyed only by bare group name.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-17/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv17:shared\""
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-17/edit",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cache-group-invalidation": "\"bhv17:shared\""
+      },
+      "body": "edited-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-17/resource",
+      "headers": { "host": "first.bhv17.example" },
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-17/resource",
+      "headers": { "host": "second.bhv17.example" },
+      "expect": { "status": 200, "body": "resource-2", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-17/resource",
+      "headers": { "host": "first.bhv17.example" },
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-17/resource",
+      "headers": { "host": "second.bhv17.example" },
+      "expect": { "status": 200, "body": "resource-2", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "method": "POST",
+      "path": "/bhv-17/edit",
+      "headers": { "host": "second.bhv17.example" },
+      "body": "the second authority's content changed",
+      "expect": { "status": 200, "body": "edited-1" }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-17/resource",
+      "headers": { "host": "second.bhv17.example" },
+      "expect": { "status": 200, "body": "resource-3", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-17/resource",
+      "headers": { "host": "first.bhv17.example" },
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "id": "bhv-22-repeated-invalidation-origin-lines-are-a-bad-request",
+  "name": "two RADIS-Invalidation-Origin field lines are a 400, never combined, never the first or last taken",
+  "required": true,
+  "requires": ["invalidation-authentication"],
+  "spec": "delivery-profile §5.2.1",
+  "rationale": "§5.2.1 is deliberately asymmetric with Cache-Group-Invalidation on the very same request: RADIS-Invalidation-Origin is an Item naming exactly one origin, not a List, and RFC 9110 §5.3's combining rule does not apply to it. A request carrying two or more field lines is ambiguous rather than additive, and a consumer MUST reject it with 400 rather than combine the lines, take the first, or take the last — the same discipline Authorization gets, and for the same reason: a front proxy that forwarded a different line than the one the consumer acted on would otherwise turn an ambiguity into a scope-confusion boundary. This scenario sends the identical, well-formed origin value twice as two separate field lines, naming a real, currently-stored group: even agreement between the two lines does not make them legal, because the rule is about the field shape, not about whether a consumer could plausibly guess the intended value. A consumer that reads only the first line, only the last line, or concatenates the two into something it then successfully parses has failed this rule even though this particular pair of lines happens to agree. Anti-vacuity: both warm-hit assertions fail against a cache that stores nothing, and the final origin_delta 0 fails against a consumer that accepted the repeated field and applied the invalidation.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-22/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv22:resource\""
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-22/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-22/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv22:resource"],
+      "origin_lines": ["\"${consumer_origin}\"", "\"${consumer_origin}\""],
+      "token": "valid",
+      "expect": { "status": 400 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-22/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-22/resource", "count": 1 }
+  ]
+}

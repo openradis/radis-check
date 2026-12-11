@@ -1,0 +1,100 @@
+{
+  "id": "bhv-14-cache-status-truthfulness",
+  "name": "Cache-Status is present and truthful (hit only when the origin was not asked)",
+  "required": true,
+  "spec": "delivery-profile §3.4 rule 1; RFC 9211 §2",
+  "rationale": "§3.4 rule 1 requires (MUST) a conformant consumer to emit Cache-Status (RFC 9211) and requires it to be truthful: a boolean true 'hit' MUST NOT be claimed on a response that caused an origin fetch. Cache-Status is the only standard way a cache tells an operator what it did, and an operator who cannot see that has no way to debug the rules every other scenario here pins. The check that matters is truthfulness, and it is made against the origin counter, not against the header itself: a boolean true 'hit' may be claimed only on a response the origin was not asked to serve. A response the origin *did* serve must not claim one — on a stored miss, on a deliberately unstorable response, or anywhere else.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-14/storable",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=60"
+      },
+      "body": "storable-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-14/unstorable",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store"
+      },
+      "body": "unstorable-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-14/storable",
+      "expect": {
+        "status": 200,
+        "body": "storable-1",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-14/storable",
+      "expect": {
+        "status": 200,
+        "body": "storable-1",
+        "origin_delta": 0,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-14/unstorable",
+      "expect": {
+        "status": 200,
+        "body": "unstorable-1",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-14/unstorable",
+      "expect": {
+        "status": 200,
+        "body": "unstorable-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-14/storable",
+      "count": 1
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-14/unstorable",
+      "count": 2
+    }
+  ]
+}

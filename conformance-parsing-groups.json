@@ -1,0 +1,356 @@
+{
+  "suite": "parsing-groups",
+  "spec": "delivery-profile v0.1, RFC 9875, RFC 9651",
+  "cases": [
+    {
+      "id": "pg-01-single-valid-group",
+      "name": "single valid group",
+      "header": "\"article:42\"",
+      "expect_groups": [
+        "article:42"
+      ]
+    },
+    {
+      "id": "pg-02-multiple-valid-groups",
+      "name": "multiple valid groups",
+      "header": "\"article:42\", \"articles:index\"",
+      "expect_groups": [
+        "article:42",
+        "articles:index"
+      ]
+    },
+    {
+      "id": "pg-03-escaped-double-quote-inside-string",
+      "name": "escaped double quote inside string",
+      "header": "\"weird\\\"name\"",
+      "expect_groups": [
+        "weird\"name"
+      ]
+    },
+    {
+      "id": "pg-04-escaped-backslash-inside-string",
+      "name": "escaped backslash inside string",
+      "header": "\"path\\\\to\"",
+      "expect_groups": [
+        "path\\to"
+      ]
+    },
+    {
+      "id": "pg-05-both-escapes-combined",
+      "name": "both escapes combined",
+      "header": "\"weird\\\"name\\\\path\"",
+      "expect_groups": [
+        "weird\"name\\path"
+      ]
+    },
+    {
+      "id": "pg-06-whitespace-tolerance-around-comma",
+      "name": "whitespace tolerance around comma",
+      "header": "\"a\"    ,     \"b\"",
+      "expect_groups": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "id": "pg-07-whitespace-tolerance-leading-and-trailing-ows",
+      "name": "whitespace tolerance: leading and trailing OWS",
+      "header": "  \"a\", \"b\"  ",
+      "expect_groups": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "id": "pg-08-single-space-canonical-form-still-parses",
+      "name": "single-space canonical form still parses",
+      "header": "\"a\", \"b\", \"c\"",
+      "expect_groups": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "pg-09-unquoted-token-where-sf-string-is-required",
+      "name": "unquoted token where sf-string is required",
+      "header": "article:42",
+      "expect_error": true
+    },
+    {
+      "id": "pg-10-unterminated-string",
+      "name": "unterminated string",
+      "header": "\"article:42",
+      "expect_error": true
+    },
+    {
+      "id": "pg-11-empty-header-value",
+      "name": "empty header value",
+      "header": "",
+      "expect_error": true
+    },
+    {
+      "id": "pg-12-trailing-comma-with-no-following-member",
+      "name": "trailing comma with no following member",
+      "header": "\"article:42\",",
+      "expect_error": true
+    },
+    {
+      "id": "pg-13-parameter-on-a-member-is-ignored",
+      "name": "a parameter on a member is ignored, not rejected",
+      "header": "\"article:42\";weight=3",
+      "expect_groups": [
+        "article:42"
+      ]
+    },
+    {
+      "id": "pg-14-parameters-of-every-bare-item-type-are-ignored",
+      "name": "parameters of all eight RFC 9651 bare-item types are ignored",
+      "header": "\"a\";s=\"x, y\";t=tok;i=-3;d=1.5;b=?1;y=:aGk:;dt=@1659578233;ds=%\"r%c3%a9sum%c3%a9\", \"b\";*",
+      "expect_groups": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "id": "pg-15-malformed-parameter-fails-the-whole-field",
+      "name": "a malformed parameter key fails the whole field",
+      "header": "\"a\";X=1",
+      "expect_error": true
+    },
+    {
+      "id": "pg-16-parameter-with-no-bare-item-after-equals",
+      "name": "a parameter with '=' and no bare item is malformed",
+      "header": "\"a\";x=",
+      "expect_error": true
+    },
+    {
+      "id": "pg-17-empty-string-member-is-not-a-group",
+      "name": "empty-string member is not a group (profile restriction)",
+      "header": "\"\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-18-empty-string-member-among-valid-ones",
+      "name": "one empty-string member rejects the whole field",
+      "header": "\"a\", \"\", \"b\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-19-thirty-two-groups-of-thirty-two-octets",
+      "name": "exactly the compliance floor: 32 groups of 32 octets each",
+      "header": "\"app:entity:000000000000000000000\", \"app:entity:000000000000000000001\", \"app:entity:000000000000000000002\", \"app:entity:000000000000000000003\", \"app:entity:000000000000000000004\", \"app:entity:000000000000000000005\", \"app:entity:000000000000000000006\", \"app:entity:000000000000000000007\", \"app:entity:000000000000000000008\", \"app:entity:000000000000000000009\", \"app:entity:000000000000000000010\", \"app:entity:000000000000000000011\", \"app:entity:000000000000000000012\", \"app:entity:000000000000000000013\", \"app:entity:000000000000000000014\", \"app:entity:000000000000000000015\", \"app:entity:000000000000000000016\", \"app:entity:000000000000000000017\", \"app:entity:000000000000000000018\", \"app:entity:000000000000000000019\", \"app:entity:000000000000000000020\", \"app:entity:000000000000000000021\", \"app:entity:000000000000000000022\", \"app:entity:000000000000000000023\", \"app:entity:000000000000000000024\", \"app:entity:000000000000000000025\", \"app:entity:000000000000000000026\", \"app:entity:000000000000000000027\", \"app:entity:000000000000000000028\", \"app:entity:000000000000000000029\", \"app:entity:000000000000000000030\", \"app:entity:000000000000000000031\"",
+      "expect_groups": [
+        "app:entity:000000000000000000000",
+        "app:entity:000000000000000000001",
+        "app:entity:000000000000000000002",
+        "app:entity:000000000000000000003",
+        "app:entity:000000000000000000004",
+        "app:entity:000000000000000000005",
+        "app:entity:000000000000000000006",
+        "app:entity:000000000000000000007",
+        "app:entity:000000000000000000008",
+        "app:entity:000000000000000000009",
+        "app:entity:000000000000000000010",
+        "app:entity:000000000000000000011",
+        "app:entity:000000000000000000012",
+        "app:entity:000000000000000000013",
+        "app:entity:000000000000000000014",
+        "app:entity:000000000000000000015",
+        "app:entity:000000000000000000016",
+        "app:entity:000000000000000000017",
+        "app:entity:000000000000000000018",
+        "app:entity:000000000000000000019",
+        "app:entity:000000000000000000020",
+        "app:entity:000000000000000000021",
+        "app:entity:000000000000000000022",
+        "app:entity:000000000000000000023",
+        "app:entity:000000000000000000024",
+        "app:entity:000000000000000000025",
+        "app:entity:000000000000000000026",
+        "app:entity:000000000000000000027",
+        "app:entity:000000000000000000028",
+        "app:entity:000000000000000000029",
+        "app:entity:000000000000000000030",
+        "app:entity:000000000000000000031"
+      ]
+    },
+    {
+      "id": "pg-21-repeated-field-lines-combined-into-one-value",
+      "name": "two field lines combined per RFC 9110 5.3 parse as one list",
+      "header": "\"a\", \"b\", \"c\"",
+      "expect_groups": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "pg-22-repeated-field-lines-with-a-trailing-empty-line",
+      "name": "repeated field lines where the last line is empty",
+      "header": "\"a\", ",
+      "expect_error": true
+    },
+    {
+      "id": "pg-23-repeated-field-lines-with-a-leading-empty-line",
+      "name": "repeated field lines where the first line is empty",
+      "header": ", \"a\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-24-invalid-escape-sequence",
+      "name": "backslash followed by something other than a quote or backslash",
+      "header": "\"a\\nb\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-25-lone-backslash-before-the-closing-quote",
+      "name": "a lone backslash escapes the closing quote and unterminates the string",
+      "header": "\"a\\\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-26-member-that-is-only-escaped-characters",
+      "name": "a member whose entire content is the two escapable characters",
+      "header": "\"\\\"\\\\\"",
+      "expect_groups": [
+        "\"\\"
+      ]
+    },
+    {
+      "id": "pg-27-single-space-member",
+      "name": "a single space is printable ASCII and therefore a valid group",
+      "header": "\" \"",
+      "expect_groups": [
+        " "
+      ]
+    },
+    {
+      "id": "pg-28-control-character-inside-a-string",
+      "name": "a control character (0x01) inside a string",
+      "header": "\"a\u0001b\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-29-tab-inside-a-string",
+      "name": "a tab inside a string (OWS separates members, never sits inside one)",
+      "header": "\"a\tb\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-30-del-character-inside-a-string",
+      "name": "DEL (0x7F) is outside the printable range sf-string permits",
+      "header": "\"ab\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-31-non-ascii-utf8-inside-a-string",
+      "name": "non-ASCII UTF-8 inside a string",
+      "header": "\"café\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-32-integer-member-where-sf-string-is-required",
+      "name": "an Integer member where an sf-string is required",
+      "header": "42",
+      "expect_error": true
+    },
+    {
+      "id": "pg-33-boolean-member-where-sf-string-is-required",
+      "name": "a Boolean member where an sf-string is required",
+      "header": "?1",
+      "expect_error": true
+    },
+    {
+      "id": "pg-34-byte-sequence-member-where-sf-string-is-required",
+      "name": "a Byte Sequence member where an sf-string is required",
+      "header": ":aGVsbG8=:",
+      "expect_error": true
+    },
+    {
+      "id": "pg-35-inner-list-member-where-sf-string-is-required",
+      "name": "an Inner List member where an sf-string is required",
+      "header": "(\"a\" \"b\")",
+      "expect_error": true
+    },
+    {
+      "id": "pg-36-one-valid-member-followed-by-an-invalid-one",
+      "name": "no partial recovery: a valid prefix does not survive a bad member",
+      "header": "\"a\", bare",
+      "expect_error": true
+    },
+    {
+      "id": "pg-37-byte-sequence-with-one-base64-symbol",
+      "name": "a Byte Sequence with a one-symbol base64 remainder cannot decode",
+      "header": "\"a\";x=:a:",
+      "expect_error": true
+    },
+    {
+      "id": "pg-38-byte-sequence-with-interior-padding",
+      "name": "base64 padding inside a Byte Sequence must be terminal",
+      "header": "\"a\";x=:a=aa:",
+      "expect_error": true
+    },
+    {
+      "id": "pg-39-byte-sequence-with-excess-padding",
+      "name": "a Byte Sequence with excess base64 padding cannot decode",
+      "header": "\"a\";x=:aGk===:",
+      "expect_error": true
+    },
+    {
+      "id": "pg-40-display-string-with-uppercase-percent-hex",
+      "name": "Display String percent escapes require lowercase hexadecimal",
+      "header": "\"a\";x=%\"caf%C3%A9\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-41-display-string-with-truncated-percent-escape",
+      "name": "a truncated Display String percent escape is malformed",
+      "header": "\"a\";x=%\"bad%2\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-42-display-string-with-invalid-utf8",
+      "name": "Display String percent-decoded octets must be valid UTF-8",
+      "header": "\"a\";x=%\"%ff\"",
+      "expect_error": true
+    },
+    {
+      "id": "pg-43-date-without-an-integer",
+      "name": "a Date requires an Integer after its at sign",
+      "header": "\"a\";x=@",
+      "expect_error": true
+    },
+    {
+      "id": "pg-44-date-containing-a-decimal",
+      "name": "a Date cannot contain a Decimal",
+      "header": "\"a\";x=@1.5",
+      "expect_error": true
+    },
+    {
+      "id": "pg-45-date-with-more-than-fifteen-digits",
+      "name": "a Date's Integer cannot exceed fifteen digits",
+      "header": "\"a\";x=@1234567890123456",
+      "expect_error": true
+    },
+    {
+      "id": "pg-46-htab-around-a-list-separator",
+      "name": "HTAB around a separator is OWS and RFC 9651 List parsing discards it",
+      "header": "\"a\",\t\"b\"\t, \"c\"",
+      "expect_groups": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "pg-47-outer-htab-around-the-whole-value",
+      "name": "outer HTAB: HTTP field extraction strips it, and a parser handed it anyway accepts it (profile tolerance, spec 3.3.1 parsing rule 2b)",
+      "header": "\t\"a\", \"b\"\t",
+      "expect_groups": [
+        "a",
+        "b"
+      ]
+    }
+  ]
+}

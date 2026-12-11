@@ -1,0 +1,380 @@
+{
+  "id": "bhv-07-out-of-band-invalidation",
+  "name": "out-of-band invalidation authenticates, authorizes each origin, and fences before 204",
+  "required": true,
+  "requires": [
+    "invalidation-authentication",
+    "invalidation-secondary-origin"
+  ],
+  "spec": "delivery-profile §5.1–§5.4, §7.4",
+  "rationale": "The one mechanism this profile invents, because RFC 9875 has no binding for a mutation that never traverses the cache. Authentication must precede parsing: the exact same malformed field is sent with no credential, a wrong credential, and the valid credential. The first two must be 401/403 rather than 400, reveal nothing about syntax, and have no invalidation effect; only the authenticated copy may expose the 400 parse result. A final well-formed authorized call must answer 204 only after it has extinguished the stored response, as proven by the immediately following origin fetch. Rejecting a credential but applying its invalidation would expose the denial-of-service primitive §7.4 exists to prevent; parsing it first would expose an unauthenticated syntax oracle. A separate cached representation belongs to forbidden.bhv-07.example. Valid credentials must still receive 403 when naming that origin, and neither its stored representation nor the allowed-origin control may be invalidated. Provision this hostname for ordinary content requests but never authorize it for this credential. Additionally authorize only http://allowed.bhv-07.example (default port 80), never its port 9090, HTTPS origin or hostname suffix. Positive normalized-equivalence authorization must succeed; each forbidden scope must return 403 and leave warmed content unchanged.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-07/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv07:resource\""
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-07/forbidden",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv07:resource\""
+      },
+      "body": "forbidden-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/forbidden",
+      "headers": {
+        "host": "forbidden.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "forbidden-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/forbidden",
+      "headers": {
+        "host": "forbidden.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "forbidden-1",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv07:resource"
+      ],
+      "origin": "http://forbidden.bhv-07.example",
+      "token": "valid",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/forbidden",
+      "headers": {
+        "host": "forbidden.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "forbidden-1",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "header": "\"unterminated",
+      "origin": "${consumer_origin}",
+      "token": "none",
+      "expect": {
+        "status_in": [
+          401,
+          403
+        ]
+      }
+    },
+    {
+      "step": "invalidate",
+      "header": "\"unterminated",
+      "origin": "${consumer_origin}",
+      "token": "wrong",
+      "expect": {
+        "status_in": [
+          401,
+          403
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "header": "\"unterminated",
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 400
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv07:resource"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-2",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-2",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-07/resource",
+      "count": 2
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-07/scopes",
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv07:scopes\""
+      },
+      "body": "scope-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv07:scopes"
+      ],
+      "origin": "HTTP://ALLOWED.BHV-07.EXAMPLE:80",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-2",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-2",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example:9090"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-3",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example:9090"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-3",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv07:scopes"
+      ],
+      "origin": "http://allowed.bhv-07.example:9090",
+      "token": "valid",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example:9090"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-3",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-2",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example.attacker.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-4",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example.attacker.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-4",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv07:scopes"
+      ],
+      "origin": "http://allowed.bhv-07.example.attacker.example",
+      "token": "valid",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example.attacker.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-4",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-2",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv07:scopes"
+      ],
+      "origin": "https://allowed.bhv-07.example",
+      "token": "valid",
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-07/scopes",
+      "headers": {
+        "host": "allowed.bhv-07.example"
+      },
+      "expect": {
+        "status": 200,
+        "body": "scope-2",
+        "origin_delta": 0
+      }
+    }
+  ]
+}

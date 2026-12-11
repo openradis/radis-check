@@ -1,0 +1,77 @@
+{
+  "id": "bhv-08-malformed-cache-groups-fails-closed",
+  "name": "malformed Cache-Groups → fail closed (response not stored), beside a stored valid control",
+  "required": true,
+  "spec": "delivery-profile §3.3.1 rule 1 and rule 5",
+  "rationale": "A response that opts into dependency-aware invalidation while supplying an unreadable dependency description must not become impossible to invalidate correctly. The field here carries a trailing comma with no member — a parse error for the whole field per §3.3.1 rule 4, not something to trim to its valid prefix — so the response MUST NOT be stored at all. Storing it with an empty group list is the tempting failure: it looks harmless and creates an entry no invalidation can ever reach. The control route makes this scenario discriminate on its own: it carries the same ordinary caching policy with valid group metadata, so a consumer stores it exactly as bhv-01 requires and answers the second request from store — the same body, a truthful hit, and no further origin request. A consumer that stores nothing at all would satisfy every malformed-route assertion; it fails the control. What this scenario establishes is that the consumer caches the valid counterpart while refusing storage for the malformed declaration — not that this one scenario proves every other caching behavior, which other scenarios cover.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-08/control",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv08:control\""
+      },
+      "body": "control-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-08/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv08:resource\","
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-08/control",
+      "expect": { "status": 200, "body": "control-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-08/control",
+      "expect": {
+        "status": 200,
+        "body": "control-1",
+        "origin_delta": 0,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-08/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-08/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-08/resource",
+      "expect": { "status": 200, "body": "resource-3", "origin_delta": 1 }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-08/control", "count": 1 },
+    { "step": "expect-origin-hits", "route": "/bhv-08/resource", "count": 3 }
+  ]
+}

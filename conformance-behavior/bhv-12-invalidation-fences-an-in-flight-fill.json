@@ -1,0 +1,98 @@
+{
+  "id": "bhv-12-invalidation-fences-an-in-flight-fill",
+  "name": "coherence fence: a fill that began before an invalidation never becomes fresh",
+  "required": true,
+  "requires": [
+    "invalidation-authentication"
+  ],
+  "spec": "delivery-profile \u00a73.3.6 rules 1 and 6 (rule 1 marks stored responses; rule 6 fences earlier work), \u00a75.3.1 (cache-reuse fence, not cancellation of the original response); RFC 9111 \u00a74.4",
+  "rationale": "The first origin response is snapshotted as pre-fence before its gate opens. After the authenticated invalidation, future origin requests return the distinct post-fence revision regardless of request ordinal. The original request may finish, be replaced, or abort; no particular retry count is required. The next completed read must return post-fence bytes and the following read must reuse them without origin work. Thus an unfenced late fill and an always-forward consumer both fail. The final lower bound proves a replacement reached the origin without forbidding bounded recovery retries.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-12/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv12:resource\""
+      },
+      "body": "pre-fence"
+    },
+    {
+      "step": "origin-hold",
+      "route": "/bhv-12/resource"
+    },
+    {
+      "step": "request-begin",
+      "id": "fill",
+      "method": "GET",
+      "path": "/bhv-12/resource"
+    },
+    {
+      "step": "await-origin-hits",
+      "route": "/bhv-12/resource",
+      "count": 1,
+      "timeout_ms": 10000
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv12:resource"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-12/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv12:resource\""
+      },
+      "body": "post-fence"
+    },
+    {
+      "step": "origin-release",
+      "route": "/bhv-12/resource"
+    },
+    {
+      "step": "request-await",
+      "id": "fill",
+      "expect": {},
+      "allow_transport_error": true
+    },
+    {
+      "step": "request",
+      "path": "/bhv-12/resource",
+      "expect": {
+        "status": 200,
+        "body": "post-fence",
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-12/resource",
+      "expect": {
+        "status": 200,
+        "body": "post-fence",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "await-origin-hits",
+      "route": "/bhv-12/resource",
+      "count": 2,
+      "timeout_ms": 10000
+    }
+  ]
+}

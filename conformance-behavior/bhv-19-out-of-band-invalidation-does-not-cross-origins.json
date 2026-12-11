@@ -1,0 +1,89 @@
+{
+  "id": "bhv-19-out-of-band-invalidation-does-not-cross-origins",
+  "name": "an out-of-band invalidation naming one origin must not touch another origin's identically-named group",
+  "required": true,
+  "requires": ["invalidation-authentication", "invalidation-secondary-origin"],
+  "spec": "delivery-profile §5.2.1, §5.2.2, §7.2",
+  "rationale": "This is the scenario the 2026-08-24 amendment exists because of. A fan-out relay that scopes an out-of-band invalidation to the endpoint request's own authority — instead of to the RADIS-Invalidation-Origin field the event names — silently fences the wrong namespace: it finds nothing stored under its own authority, applies an empty fence, and answers 204 while the application's actual content sits untouched. Two authorities, reached through the same consumer, declare the identical group string 'bhv19:shared'; a consumer that keys its group index by group name alone, or that resolves an out-of-band invalidation to some origin other than the one the field names, invalidates both or neither instead of exactly one. The credential is authorized for the first authority and deliberately not for the second. A valid-credential invalidation of the second authority must answer 403 and leave both cached copies unchanged. The subsequent accepted invalidation names only the first authority; the second authority's entry must survive as a hit, proven by origin_delta rather than by a header the consumer could misreport. Anti-vacuity: both warm-hit steps fail against a cache that stores nothing; the post-invalidation origin_delta 1 on the first authority fails if the invalidation had no effect at all; the final origin_delta 0 on the second authority is the assertion that actually catches the defect this amendment fixes — it fails against any consumer that scopes the out-of-band binding to something other than the named field, including the endpoint request's own authority, a relay's authority, or a group index keyed on name alone.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-19/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv19:shared\""
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "a.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "a.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "b.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-2", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "b.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-2", "origin_delta": 0 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv19:shared"],
+      "origin": "http://b.bhv-19.example",
+      "token": "valid",
+      "expect": { "status": 403 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "a.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "b.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-2", "origin_delta": 0 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv19:shared"],
+      "origin": "http://a.bhv-19.example",
+      "token": "valid",
+      "expect": { "status": 204 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "a.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-3", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "a.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-3", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-19/resource",
+      "headers": { "host": "b.bhv-19.example" },
+      "expect": { "status": 200, "body": "resource-2", "origin_delta": 0 }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-19/resource", "count": 3 }
+  ]
+}

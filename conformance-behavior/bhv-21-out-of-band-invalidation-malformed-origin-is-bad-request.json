@@ -1,0 +1,50 @@
+{
+  "id": "bhv-21-out-of-band-invalidation-malformed-origin-is-bad-request",
+  "name": "a RADIS-Invalidation-Origin value that is not a serializable URI origin is a 400 with no effect",
+  "required": true,
+  "requires": ["invalidation-authentication"],
+  "spec": "delivery-profile §5.2.1, §5.3",
+  "rationale": "§5.3 requires 400 when RADIS-Invalidation-Origin is present but malformed — not a valid RFC 9651 String, or a String that does not serialize a URI origin — with the same no-fallback rule as a missing field. Two distinct ways to be malformed are exercised: a value that is a well-formed sf-string but names no scheme at all ('\"bhv-21-malformed.example\"', which parses fine as a String and just as plainly is not an origin), and a value that is not a valid sf-string in the first place ('not-quoted', missing the delimiting quotes RFC 9651 §4.2.10 requires). A consumer that recovers a URI origin from either — by assuming a scheme, treating the bare text as a hostname, or falling back to its own address — has failed exactly the guessing behavior §5.3 forbids. Both attempts must be rejected before either can have any effect on the real, currently-stored group they otherwise name correctly. Anti-vacuity: both warm-hit assertions fail against a cache that stores nothing, and the final origin_delta 0 fails against a consumer that accepted either malformed value.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-21/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv21:resource\""
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-21/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-21/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv21:resource"],
+      "origin_header": "\"bhv-21-malformed.example\"",
+      "token": "valid",
+      "expect": { "status": 400 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv21:resource"],
+      "origin_header": "not-quoted",
+      "token": "valid",
+      "expect": { "status": 400 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-21/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-21/resource", "count": 1 }
+  ]
+}

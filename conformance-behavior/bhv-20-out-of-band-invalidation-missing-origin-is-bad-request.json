@@ -1,0 +1,42 @@
+{
+  "id": "bhv-20-out-of-band-invalidation-missing-origin-is-bad-request",
+  "name": "an out-of-band invalidation with no RADIS-Invalidation-Origin field is a 400 with no fallback and no effect",
+  "required": true,
+  "requires": ["invalidation-authentication"],
+  "spec": "delivery-profile §5.2.1, §5.3",
+  "rationale": "§5.3 is explicit that a missing RADIS-Invalidation-Origin value is a 400, and that a consumer MUST NOT fall back to the request's own URI origin or any other default — guessing a scope is exactly how the composition defect this field exists to fix becomes silent again. This scenario sends an otherwise well-formed, authenticated invalidation naming a real, currently-stored group, but omits the origin field entirely. A consumer that defaults to its own address, to an empty scope, or to anything other than rejecting the request has failed the one rule this scenario exists to pin. The follow-up request proves the omission is a no-op precisely because it is a 400, not a partial acceptance: the entry must still be servable from the store. Anti-vacuity: both warm-hit assertions fail against a cache that stores nothing, and the final origin_delta 0 fails against a consumer that applied any part of the invalidation despite the missing field.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-20/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv20:resource\""
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-20/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-20/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv20:resource"],
+      "token": "valid",
+      "expect": { "status": 400 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-20/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-20/resource", "count": 1 }
+  ]
+}

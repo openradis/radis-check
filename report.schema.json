@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/openradis/radis-check/main/report.schema.json",
+  "title": "radis-check --json report",
+  "description": "The single JSON document radis-check writes to stdout under --json. Self-contained: no $ref outside this file. This is a machine-checkable restatement of what the runner emits, for consumers that want to validate before parsing; the runner itself is the source of truth. The field a CI job must gate on is summary.behavioral_suite_pass — see README.md, \"Machine-readable results\". checker_identity and consumer_identity identify the checker build and the consumer under test; they are self-attested and unsigned, so they support traceability, not authentication.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "artifact",
+    "artifact_set",
+    "consumer_profile",
+    "runner",
+    "runner_capabilities",
+    "runner_requirements",
+    "checker_identity",
+    "consumer_identity",
+    "edge",
+    "origin",
+    "scenarios",
+    "summary"
+  ],
+  "properties": {
+    "optional_checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "total",
+        "passed"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCOMPLETE",
+            "NOT RUN"
+          ]
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "optional_checks_enforced": {
+      "type": "boolean",
+      "description": "CLI requires all selected optional checks to pass; baseline verdict is unchanged."
+    },
+    "artifact": {
+      "type": "string",
+      "description": "The named artifact this runner can produce a verdict for, e.g. \"RADIS Consumer Behavioral Suite 0.1\"."
+    },
+    "artifact_set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identifier"],
+      "properties": {
+        "identifier": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Spec §8.5 digest of the artifact bytes embedded in this runner, computed at build time; it differs from the published identity when those bytes were modified, and it does not imply that a filtered or --scenarios run executed that set."
+        }
+      }
+    },
+    "consumer_profile": {
+      "type": "string",
+      "description": "The named full profile, e.g. \"RADIS Consumer Profile 0.1\". Named so a reader can see which claim is NOT being made; see summary.consumer_profile_evaluated."
+    },
+    "runner": {
+      "type": "string",
+      "description": "Runner name and version, e.g. \"radis-check 0.1.0\"."
+    },
+    "runner_capabilities": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["invalidation_authentication_adapter"],
+      "properties": {
+        "invalidation_authentication_adapter": {
+          "type": "string",
+          "description": "Which §5.4 authentication mechanism this runner can drive, e.g. \"static HTTP Bearer token\". A consumer accepting only another mechanism is reported incomplete, not failing."
+        }
+      }
+    },
+    "runner_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required_invalidation_origins", "required_scenario_capabilities"],
+      "properties": {
+        "required_invalidation_origins": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Content origins the selected scenarios need the consumer to authorize. This excludes origins a valid-credential step requires to be forbidden (403 only); their deny precondition is defined by the selected scenario and printed in startup guidance."
+        },
+        "required_scenario_capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Capabilities required by the selected scenarios. No credential is included."
+        }
+      }
+    },
+    "checker_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attestation", "source", "build", "executable_sha256"],
+      "description": "Which checker build wrote this report: its source, its build inputs and the executable that ran. Kept separate from the conformance artifact set (artifact_set.identifier) and from the consumer under test (consumer_identity); a fixture digest is not a checker identity. Sufficient to identify a checker build for traceability, insufficient to authenticate it: every value is reported by the checker about itself and nothing is signed, so a modified checker can write any of them. See README.md, \"Checker identity: traceability, not authentication\".",
+      "properties": {
+        "attestation": {
+          "const": "self-attested, unsigned",
+          "description": "Always this value: the report is the checker's own unsigned statement. It identifies a build; it does not authenticate the binary as an official project build, does not prove that its results are trustworthy, and is not a certification."
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "commit", "dirty", "detail"],
+          "description": "Where the checker's source came from, decided at build time. Never fabricated: what could not be established is kind \"unknown\" with a null commit and a null dirty state.",
+          "properties": {
+            "kind": {
+              "enum": ["git-checkout", "cargo-package", "unknown"],
+              "description": "\"git-checkout\": built in a Git working tree that tracks this crate; commit is HEAD and dirty reflects git status. \"cargo-package\": built from a packaged crate; commit and dirty are what cargo package recorded in .cargo_vcs_info.json, not verified by the build. \"unknown\": neither could be established, for example a source archive without .git."
+            },
+            "commit": {
+              "type": ["string", "null"],
+              "pattern": "^[0-9a-f]{40}$",
+              "description": "Full 40-hex Git commit. Null exactly when kind is \"unknown\"."
+            },
+            "dirty": {
+              "type": ["boolean", "null"],
+              "description": "Whether the source differed from commit. For \"git-checkout\": true when git status reported any modified, deleted or untracked file in this crate's directory, the lockfile or the workspace manifest at build time. For \"cargo-package\": the flag cargo package recorded. A dirty or custom build is thereby distinguishable from a clean one. Null exactly when kind is \"unknown\"."
+            },
+            "detail": {
+              "type": "string",
+              "minLength": 1,
+              "description": "How commit and dirty were established, or why they could not be, in plain words."
+            }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "kind": { "const": "unknown" } }, "required": ["kind"] },
+              "then": { "properties": { "commit": { "type": "null" }, "dirty": { "type": "null" } } },
+              "else": { "properties": { "commit": { "type": "string" }, "dirty": { "type": "boolean" } } }
+            }
+          ]
+        },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["package", "rustc", "target", "profile", "features", "cargo_lock_sha256"],
+          "description": "The inputs the checker was compiled with, recorded at build time.",
+          "properties": {
+            "package": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Package name and version, e.g. \"radis-check 0.1.0\"; the same value as runner."
+            },
+            "rustc": {
+              "type": "string",
+              "minLength": 1,
+              "description": "First line of rustc -vV for the compiler that built the checker, e.g. \"rustc 1.85.0 (4d91de4e4 2025-02-17)\", or \"unknown\" when it could not be run."
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Target triple the checker was built for, e.g. \"x86_64-unknown-linux-gnu\"."
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Cargo's PROFILE for the build: \"release\" or \"debug\". A custom profile reports the one it inherits from."
+            },
+            "features": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true,
+              "description": "Enabled Cargo features of the checker package, sorted. radis-check defines none, so this is []."
+            },
+            "cargo_lock_sha256": {
+              "type": ["string", "null"],
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "Lowercase hex SHA-256 of the first Cargo.lock found at build time in the checker crate's directory or above it: the workspace lockfile in a checkout, the package's own in a packaged crate. Null when none was found."
+            }
+          }
+        },
+        "executable_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex SHA-256 of the file the operating system names as the running executable (std::env::current_exe), read when the report is written. Null when it could not be read. A match with a hash recorded for a release build identifies the binary that ran; it does not authenticate it."
+        }
+      }
+    },
+    "consumer_identity": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "description": "The consumer build and configuration under test, as the operator stated it with --consumer-identity or RADIS_CHECK_CONSUMER_IDENTITY, e.g. \"radis-edge 0.1.0 at commit X, default flags\". Recorded as supplied, with any invalidation credential redacted; radis-check does not verify it. Null when not supplied."
+    },
+    "edge": {
+      "type": "string",
+      "description": "Base URL of the consumer under test. Any invalidation credential is redacted."
+    },
+    "origin": {
+      "type": "string",
+      "description": "Address the runner's programmable origin listened on."
+    },
+    "scenarios": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/scenario" }
+    },
+    "summary": { "$ref": "#/$defs/summary" }
+  },
+  "$defs": {
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "required", "spec", "duration_ms", "outcome"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The scenario file's id, e.g. \"bhv-01-miss-store-hit\". The machine key; \"name\" is not stable."
+        },
+        "name": { "type": "string" },
+        "required": {
+          "type": "boolean",
+          "description": "Whether failing this scenario fails the run."
+        },
+        "spec": { "type": "string" },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "outcome": { "enum": ["pass", "fail", "skip"] },
+        "failure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["step_index", "step", "message", "expected", "observed"],
+          "description": "Present exactly when outcome is \"fail\".",
+          "properties": {
+            "step_index": { "type": "integer", "minimum": 0 },
+            "step": { "type": "string" },
+            "message": { "type": "string" },
+            "expected": { "type": "array", "items": { "type": "string" } },
+            "observed": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "skipped_because": {
+          "type": "string",
+          "description": "Present exactly when outcome is \"skip\". A skipped required scenario is not a pass: it makes the verdict INCOMPLETE."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "fail" } }, "required": ["outcome"] },
+          "then": { "required": ["failure"] },
+          "else": { "not": { "required": ["failure"] } }
+        },
+        {
+          "if": { "properties": { "outcome": { "const": "skip" } }, "required": ["outcome"] },
+          "then": { "required": ["skipped_because"] },
+          "else": { "not": { "required": ["skipped_because"] } }
+        }
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "total",
+        "passed",
+        "failed",
+        "skipped",
+        "required_total",
+        "required_passed",
+        "required_failed",
+        "exit_code",
+        "canonical_behavioral_run",
+        "canonical_scenarios_ran",
+        "canonical_scenarios_total",
+        "behavioral_suite_pass",
+        "consumer_profile_evaluated",
+        "consumer_profile_pass"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": ["PASS", "FAIL", "INCOMPLETE"],
+          "description": "The verdict for the scenarios that RAN. On its own it says nothing about coverage: a --filter run of one passing scenario is verdict PASS. Never gate on this alone."
+        },
+        "total": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 },
+        "required_total": { "type": "integer", "minimum": 0 },
+        "required_passed": { "type": "integer", "minimum": 0 },
+        "required_failed": { "type": "integer", "minimum": 0 },
+        "exit_code": {
+          "type": "integer",
+          "enum": [0, 1, 2],
+          "description": "CLI process result: 0 success, 1 failed check, 2 incomplete evaluation. Includes --require-optional enforcement, so the baseline verdict can be PASS while this value is 1 or 2. Coverage limitations still apply."
+        },
+        "canonical_behavioral_run": {
+          "type": "boolean",
+          "description": "True only when the embedded canonical suite ran unfiltered, with no --scenarios override."
+        },
+        "canonical_scenarios_ran": { "type": "integer", "minimum": 0 },
+        "canonical_scenarios_total": { "type": "integer", "minimum": 0 },
+        "behavioral_suite_pass": {
+          "type": "boolean",
+          "description": "canonical_behavioral_run AND verdict == PASS. THE CI gate: true means the complete canonical behavioral suite ran and every required scenario passed."
+        },
+        "consumer_profile_evaluated": {
+          "const": false,
+          "description": "Always false: the separately required parsing-groups.json phase is outside this black-box runner (spec §8.4, §8.5)."
+        },
+        "consumer_profile_pass": {
+          "const": false,
+          "description": "Always false, for the same reason. A full profile claim is a composite evidence document (spec §8.5)."
+        }
+      }
+    }
+  }
+}

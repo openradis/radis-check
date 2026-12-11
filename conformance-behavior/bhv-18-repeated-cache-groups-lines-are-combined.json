@@ -1,0 +1,97 @@
+{
+  "id": "bhv-18-repeated-cache-groups-lines-are-combined",
+  "name": "two Cache-Groups field lines are combined, and both members are indexed",
+  "required": true,
+  "spec": "delivery-profile §3.3.1 parsing rule 8; RFC 9110 §5.3",
+  "rationale": "§3.3.1 parsing rule 8 requires a consumer to combine every field line for a repeated header, in the order received, before parsing it once as a single List — never read only the first line, only the last line, or parse each line independently. Every other scenario in this suite programs Cache-Groups as one field line; this is the first to send it as two. What breaks in production if a consumer gets this wrong is an indexed partial group list: an invalidation naming a group carried on the line it dropped has no effect, so stale bytes remain servable. This scenario deliberately uses RFC 9875 piggyback invalidation responses rather than the RADIS §5 endpoint, keeping the repeated Cache-Groups response-field requirement independently reachable. It proves both halves: invalidating the group on the SECOND line (first-line-only fails), then — after the refetch re-warms the entry — invalidating the group on the FIRST line (last-line-only fails). Anti-vacuity: the warm-hit assertions fail against a cache that stores nothing, and both post-invalidation origin_delta 1 steps fail against a cache that combined only one line.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-18/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": ["\"bhv18:alpha\"", "\"bhv18:beta\""]
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-18/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-18/resource",
+      "expect": { "status": 200, "body": "resource-1", "origin_delta": 0 }
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-18/invalidate-beta",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cache-group-invalidation": "\"bhv18:beta\""
+      }
+    },
+    {
+      "step": "request",
+      "method": "POST",
+      "path": "/bhv-18/invalidate-beta",
+      "expect": { "status": 200, "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-18/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-18/resource",
+      "expect": { "status": 200, "body": "resource-2", "origin_delta": 0 }
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-18/invalidate-alpha",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cache-group-invalidation": "\"bhv18:alpha\""
+      }
+    },
+    {
+      "step": "request",
+      "method": "POST",
+      "path": "/bhv-18/invalidate-alpha",
+      "expect": { "status": 200, "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-18/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-3",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-18/resource", "count": 3 }
+  ]
+}

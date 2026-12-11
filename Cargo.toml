@@ -1,0 +1,67 @@
+[package]
+name = "radis-check"
+version = "0.1.0"
+description = "Behavioral conformance runner for the RADIS delivery profile: point it at any edge, get a pass/fail verdict"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/openradis/radis-check"
+rust-version = "1.85"
+readme = "README.md"
+keywords = ["http", "cache", "conformance", "testing", "cdn"]
+categories = ["caching", "development-tools::testing", "web-programming"]
+include = [
+    "src/**",
+    "tests/**",
+    "build.rs",
+    "conformance-behavior/**",
+    "conformance-parsing-groups.json",
+    "report.schema.json",
+    "README.md",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+    "PROVENANCE.md",
+    "SECURITY.md",
+]
+
+# Deliberately no radis-core / radis-http dependency: a conformance runner
+# that shared the codec with the implementation under test could not detect
+# a bug they both share. Everything on the wire here is built from literal
+# bytes. See conformance-behavior/README.md.
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+hyper = { version = "1", features = ["server", "client", "http1"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive", "env"] }
+# A regex engine with no dependencies and no Unicode tables. The scenario
+# files are restricted to the portable subset documented in
+# conformance-behavior/README.md, so any language's engine can run them.
+regex-lite = "0.1"
+# Interpret Cache-Status parameters with the public RFC 8941 reader;
+# no RADIS codec is imported. Cargo.lock identifies the tested graph.
+sfv = "0.10.4"
+# Hashes the running executable for the report's
+# checker_identity.executable_sha256: identification, not authentication.
+# The same locked version the build script already uses.
+sha2 = "0.10"
+
+[build-dependencies]
+# Computes the spec §8.5 artifact-set digest of exactly the bytes this build
+# embeds, so a locally modified scenario cannot inherit the published
+# identity or the canonical-suite label.
+sha2 = "0.10"
+# Reads the commit `cargo package` records in `.cargo_vcs_info.json`, for the
+# report's checker_identity.source. Already a locked runtime dependency.
+serde_json = "1"
+
+[dev-dependencies]
+# io-util: the CHECK-01/CHECK-06 tests speak raw HTTP/1.1 over a TCP socket
+# to a fake stalling/oversized consumer, so they need AsyncRead/WriteExt.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "io-util"] }
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"

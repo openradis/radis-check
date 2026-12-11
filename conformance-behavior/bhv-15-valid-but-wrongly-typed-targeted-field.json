@@ -1,0 +1,225 @@
+{
+  "id": "bhv-15-valid-but-wrongly-typed-targeted-field",
+  "name": "RFC 8941 validity governs targeted fields, including combining, last-wins and fallback for newer types",
+  "required": true,
+  "spec": "delivery-profile §3.2.1 rules 2-4; RFC 9213 §2, §2.1; RFC 8941 §3.2, §4.2; RFC 9651 §2.4; RFC 9110 §5.3",
+  "rationale": "A valid targeted Dictionary overrides legacy Cache-Control even when max-age has the wrong type. The explicit targeted no-cache directive requires validation, so this fixture does not forbid RFC 9111 heuristic freshness merely because max-age is unusable. A legacy fallback would reuse the fresh body and fail. Other legs test valid extensions, fallback for RFC 9651-only types, and combined repeated lines with last-value-wins parameters. The repeated-lines positive control requires reuse; it does not claim to distinguish every possible faulty parser with heuristic freshness.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-15/wrong-type",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cdn-cache-control": "no-cache, max-age=\"300\""
+      },
+      "body": "wrong-type-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-15/control",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cdn-cache-control": "max-age=300;label=\"ok\";marker=:aGk=:, future-token=token"
+      },
+      "body": "control-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-15/rfc9651-date",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cdn-cache-control": "max-age=300;validated-at=@1659578233"
+      },
+      "body": "date-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-15/rfc9651-display-string",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cdn-cache-control": "max-age=300, future-label=%\"hello\""
+      },
+      "body": "display-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-15/repeated-lines",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cdn-cache-control": [
+          "no-store, max-age=600",
+          "no-store=?0"
+        ]
+      },
+      "body": "repeated-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/control",
+      "expect": {
+        "status": 200,
+        "body": "control-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/control",
+      "expect": {
+        "status": 200,
+        "body": "control-1",
+        "origin_delta": 0,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/wrong-type",
+      "expect": {
+        "status": 200,
+        "body": "wrong-type-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/wrong-type",
+      "expect": {
+        "status": 200,
+        "body": "wrong-type-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/wrong-type",
+      "expect": {
+        "status": 200,
+        "body": "wrong-type-3",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/rfc9651-date",
+      "expect": {
+        "status": 200,
+        "body": "date-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/rfc9651-date",
+      "expect": {
+        "status": 200,
+        "body": "date-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/rfc9651-display-string",
+      "expect": {
+        "status": 200,
+        "body": "display-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/rfc9651-display-string",
+      "expect": {
+        "status": 200,
+        "body": "display-2",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true,
+            "cache_status_hit": false
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/repeated-lines",
+      "expect": {
+        "status": 200,
+        "body": "repeated-1",
+        "origin_delta": 1,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-15/repeated-lines",
+      "expect": {
+        "status": 200,
+        "body": "repeated-1",
+        "origin_delta": 0,
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-15/wrong-type",
+      "count": 3
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-15/control",
+      "count": 1
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-15/rfc9651-date",
+      "count": 2
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-15/rfc9651-display-string",
+      "count": 2
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-15/repeated-lines",
+      "count": 1
+    }
+  ]
+}

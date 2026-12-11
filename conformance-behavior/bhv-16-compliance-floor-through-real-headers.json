@@ -1,0 +1,973 @@
+{
+  "id": "bhv-16-compliance-floor-through-real-headers",
+  "name": "all 32 groups of 32 octets are independently effective through real headers",
+  "required": true,
+  "spec": "delivery-profile §3.3.4, §3.3.1 rule 5, §3.3.6 rule 1, §5.1-§5.3; RFC 9875",
+  "rationale": "The profile's compliance floor is conjunctive: one field must carry at least 32 memberships and every name must support at least 32 octets. Merely invalidating the first and last members leaves 30 blind spots: an implementation could retain only those endpoints, sample the list, or mishandle one interior position and still pass. This scenario sends exactly 32 names of exactly 32 octets through one real Cache-Groups response, then invalidates every member individually. After each 204 the next request must reach the origin, proving that particular membership was effective; the immediately repeated request must be a cache hit, proving the refetched response was stored again before the next member is tested. Thus a cache that stores nothing, stops storing after the first invalidation, truncates a prefix or suffix, or drops any interior member cannot pass. bhv-06 separately proves a narrow invalidation is not allowed to behave as a global flush.",
+  "requires": [
+    "invalidation-authentication"
+  ],
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-16/floor",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv16:g00:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g01:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g02:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g03:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g04:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g05:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g06:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g07:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g08:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g09:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g10:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g11:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g12:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g13:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g14:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g15:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g16:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g17:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g18:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g19:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g20:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g21:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g22:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g23:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g24:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g25:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g26:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g27:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g28:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g29:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g30:xxxxxxxxxxxxxxxxxxxxxx\", \"bhv16:g31:xxxxxxxxxxxxxxxxxxxxxx\""
+      },
+      "body": "floor-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-1",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g00:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-2",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-2",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g01:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-3",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-3",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g02:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-4",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-4",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g03:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-5",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-5",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g04:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-6",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-6",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g05:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-7",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-7",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g06:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-8",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-8",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g07:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-9",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-9",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g08:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-10",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-10",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g09:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-11",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-11",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g10:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-12",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-12",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g11:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-13",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-13",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g12:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-14",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-14",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g13:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-15",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-15",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g14:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-16",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-16",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g15:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-17",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-17",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g16:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-18",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-18",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g17:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-19",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-19",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g18:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-20",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-20",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g19:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-21",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-21",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g20:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-22",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-22",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g21:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-23",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-23",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g22:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-24",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-24",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g23:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-25",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-25",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g24:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-26",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-26",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g25:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-27",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-27",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g26:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-28",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-28",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g27:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-29",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-29",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g28:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-30",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-30",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g29:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-31",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-31",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g30:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-32",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-32",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "invalidate",
+      "groups": [
+        "bhv16:g31:xxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "origin": "${consumer_origin}",
+      "token": "valid",
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-33",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-16/floor",
+      "expect": {
+        "status": 200,
+        "body": "floor-33",
+        "origin_delta": 0
+      }
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-16/floor",
+      "count": 33
+    }
+  ]
+}

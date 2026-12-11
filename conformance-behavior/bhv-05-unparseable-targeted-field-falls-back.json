@@ -1,0 +1,84 @@
+{
+  "id": "bhv-05-unparseable-targeted-field-falls-back",
+  "name": "unparseable CDN-Cache-Control falls back to Cache-Control",
+  "required": true,
+  "spec": "delivery-profile §3.2.1 rules 3-4; RFC 9213 §2.1; RFC 8941",
+  "rationale": "A targeted field that is absent, empty, or fails to parse MUST be treated as though it had never been sent, and the policy taken from Cache-Control instead — never partially recovered. Both directions are checked with the same unterminated String: on the first route Cache-Control says the response is storable and it must be stored; on the second it says no-store and it must not be. A third route uses a Byte Sequence whose alphabet is legal but whose one-symbol base64 payload cannot decode under RFC 8941; accepting that malformed extension would wrongly let the targeted max-age override Cache-Control: no-store. Together the legs catch partial recovery and a parser that validates delimiters but not the Structured Field value itself.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-05/falls-back-to-storable",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=60",
+        "cdn-cache-control": "max-age=\"600"
+      },
+      "body": "storable-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-05/falls-back-to-no-store",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cdn-cache-control": "max-age=\"600"
+      },
+      "body": "unstorable-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-05/invalid-byte-sequence",
+      "status": 200,
+      "headers": {
+        "cache-control": "no-store",
+        "cdn-cache-control": "max-age=600, extension=:a:"
+      },
+      "body": "invalid-binary-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-05/falls-back-to-storable",
+      "expect": { "status": 200, "body": "storable-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-05/falls-back-to-storable",
+      "expect": { "status": 200, "body": "storable-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-05/falls-back-to-no-store",
+      "expect": { "status": 200, "body": "unstorable-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-05/falls-back-to-no-store",
+      "expect": { "status": 200, "body": "unstorable-2", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-05/invalid-byte-sequence",
+      "expect": { "status": 200, "body": "invalid-binary-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-05/invalid-byte-sequence",
+      "expect": { "status": 200, "body": "invalid-binary-2", "origin_delta": 1 }
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-05/falls-back-to-storable",
+      "count": 1
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-05/falls-back-to-no-store",
+      "count": 2
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-05/invalid-byte-sequence",
+      "count": 2
+    }
+  ]
+}

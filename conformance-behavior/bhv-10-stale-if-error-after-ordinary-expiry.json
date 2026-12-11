@@ -1,0 +1,62 @@
+{
+  "id": "bhv-10-stale-if-error-after-ordinary-expiry",
+  "name": "ordinary expiry + origin error → stale-if-error serves the stored copy",
+  "required": false,
+  "spec": "delivery-profile §3.1 rule 7, §3.3.6 rule 5; RFC 5861 §4",
+  "rationale": "Optional capability check: RFC 5861 permits this stale-serving behavior; baseline conformance does not require implementing it. A consumer claiming this capability must pass this check. After expiry, the origin is programmed to return 503. The request must receive the retained body and the origin counter must establish that the error path was actually exercised; never-expire caching cannot pass. The failure is programmed before the expiry wait so an early refresh cannot obtain a newly fresh successful copy during that wait.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-10/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=1, stale-if-error=300",
+        "cache-groups": "\"bhv10:resource\""
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-10/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-10/resource",
+      "status": 503,
+      "headers": {
+        "cache-control": "no-store"
+      },
+      "body": "the origin is refusing to answer"
+    },
+    {
+      "step": "sleep",
+      "ms": 1400,
+      "reason": "the max-age=1 freshness lifetime must elapse so the entry is stale-but-within-stale-if-error when the origin starts failing (§3.1 rule 7, RFC 5861 §4)"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-10/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "await-origin-hits",
+      "route": "/bhv-10/resource",
+      "count": 2,
+      "timeout_ms": 1000
+    }
+  ]
+}

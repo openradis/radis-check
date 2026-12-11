@@ -1,0 +1,124 @@
+{
+  "id": "bhv-24-out-of-band-invalidation-origin-normalization",
+  "name": "RADIS-Invalidation-Origin is compared after normalization, and a differing scheme or port is a genuinely different origin",
+  "required": true,
+  "requires": ["invalidation-authentication", "invalidation-secondary-origin"],
+  "spec": "delivery-profile §5.2.1",
+  "rationale": "§5.2.1 requires a consumer to compare the named origin against its stored origins after applying the same lowercase-scheme-and-host, default-port-omitted normalization the field's own serialization rule requires — so two spellings of one origin can never become two namespaces, and conversely a difference the normalization rule does not erase must remain a real boundary. Three independently-addressed routes pin both directions. First: content stored under a plain, already-normalized origin is invalidated by a call naming that same origin with mixed host case and an explicit default port (':80') — a consumer that compares byte-for-byte instead of after normalization fails this leg by finding no match. Second: a call naming the same host on a different, non-default port must have no effect on the entry stored at the default port — a consumer that ignores port is not scoping by URI origin at all, which is exactly what §7.2 forbids. Third: a call naming the same host under a different scheme must likewise have no effect — scheme is as much a part of the origin tuple as host and port (RFC 9110 §4.3.1), and a consumer that treats http and https as interchangeable here has the same defect as one that ignores port. Anti-vacuity: every warm-hit assertion fails against a cache that stores nothing; the norm route's post-invalidation origin_delta 1 fails against a consumer that does not normalize before comparing; the port and scheme routes' origin_delta 0 assertions are what catch a consumer that treats those two origins as identical — the actual failure mode this scenario exists to distinguish from normalization working correctly.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-24/norm",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv24:norm\""
+      },
+      "body": "norm-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-24/port",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv24:port\""
+      },
+      "body": "port-${n}"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-24/scheme",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300",
+        "cache-groups": "\"bhv24:scheme\""
+      },
+      "body": "scheme-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/norm",
+      "headers": { "host": "originnorm.bhv-24.example" },
+      "expect": { "status": 200, "body": "norm-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/norm",
+      "headers": { "host": "originnorm.bhv-24.example" },
+      "expect": { "status": 200, "body": "norm-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/port",
+      "headers": { "host": "originport.bhv-24.example" },
+      "expect": { "status": 200, "body": "port-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/port",
+      "headers": { "host": "originport.bhv-24.example" },
+      "expect": { "status": 200, "body": "port-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/scheme",
+      "headers": { "host": "originscheme.bhv-24.example" },
+      "expect": { "status": 200, "body": "scheme-1", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/scheme",
+      "headers": { "host": "originscheme.bhv-24.example" },
+      "expect": { "status": 200, "body": "scheme-1", "origin_delta": 0 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv24:norm"],
+      "origin": "http://Originnorm.Bhv-24.Example:80",
+      "token": "valid",
+      "expect": { "status": 204 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv24:port"],
+      "origin": "http://originport.bhv-24.example:8080",
+      "token": "valid",
+      "expect": { "status": 204 }
+    },
+    {
+      "step": "invalidate",
+      "groups": ["bhv24:scheme"],
+      "origin": "https://originscheme.bhv-24.example",
+      "token": "valid",
+      "expect": { "status": 204 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/norm",
+      "headers": { "host": "originnorm.bhv-24.example" },
+      "expect": { "status": 200, "body": "norm-2", "origin_delta": 1 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/norm",
+      "headers": { "host": "originnorm.bhv-24.example" },
+      "expect": { "status": 200, "body": "norm-2", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/port",
+      "headers": { "host": "originport.bhv-24.example" },
+      "expect": { "status": 200, "body": "port-1", "origin_delta": 0 }
+    },
+    {
+      "step": "request",
+      "path": "/bhv-24/scheme",
+      "headers": { "host": "originscheme.bhv-24.example" },
+      "expect": { "status": 200, "body": "scheme-1", "origin_delta": 0 }
+    },
+    { "step": "expect-origin-hits", "route": "/bhv-24/norm", "count": 2 },
+    { "step": "expect-origin-hits", "route": "/bhv-24/port", "count": 1 },
+    { "step": "expect-origin-hits", "route": "/bhv-24/scheme", "count": 1 }
+  ]
+}

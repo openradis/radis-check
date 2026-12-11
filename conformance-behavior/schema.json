@@ -1,0 +1,403 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/openradis/radis-spec/main/conformance/behavior/schema.json",
+  "title": "RADIS behavioral conformance scenario",
+  "description": "One behavioral scenario for the consumer (cache) side of the RADIS delivery profile. Each file in conformance/behavior/ (except this one) is one scenario and validates against this schema. Self-contained on purpose: no $ref outside this file, so an implementation in any language can validate a scenario with one schema file and one scenario file. See README.md in this directory for what each step verb means.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "required", "spec", "rationale", "steps"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^bhv-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Stable, kebab-case, suite-prefixed identifier. Must equal the file name without '.json'. Tooling reports failures against this, never against 'name'."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable one-line label, printed in the runner's checklist."
+    },
+    "required": {
+      "type": "boolean",
+      "description": "Whether a failure of this scenario fails the run. Optional scenarios are reported but do not affect the verdict."
+    },
+    "spec": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Citation into spec/delivery-profile.md, and the RFCs it delegates to."
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Why this behavior is worth pinning: what breaks in the real world if a consumer gets it wrong."
+    },
+    "requires": {
+      "type": "array",
+      "description": "Capabilities the runner must have been given. 'invalidation-authentication' is scheme-neutral: the runner must be able to present valid, invalid, and absent credentials to the §5 endpoint using an authentication mechanism the consumer accepts. A scenario whose requirements are unmet is skipped, and a skipped required scenario is not a pass. 'invalidation-secondary-origin' is different in kind: it names a precondition on the consumer's own configuration, not on the runner. The consumer under test must independently be configured to authorize the operator's credential to invalidate at least one URI origin beyond its own default address — the exact literal origin(s) are named in the scenario's own 'invalidate' steps. A valid-credential step whose only expected status is 403 names an origin that must instead remain unauthorized; wrong or absent credentials test authentication and do not establish that deny precondition. No runner flag supplies or verifies this, so a scenario carrying it is never skipped for lacking it; a consumer that has not been configured accordingly simply fails the scenario (typically with 403), which is the honest outcome. See README.md for the worked examples and exactly what to configure.",
+      "items": { "enum": ["invalidation-authentication", "invalidation-secondary-origin"] },
+      "uniqueItems": true
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    }
+  },
+  "$defs": {
+    "step": {
+      "type": "object",
+      "required": ["step"],
+      "oneOf": [
+        { "$ref": "#/$defs/originProgram" },
+        { "$ref": "#/$defs/originHold" },
+        { "$ref": "#/$defs/originRelease" },
+        { "$ref": "#/$defs/request" },
+        { "$ref": "#/$defs/requestBegin" },
+        { "$ref": "#/$defs/requestAwait" },
+        { "$ref": "#/$defs/awaitResponse" },
+        { "$ref": "#/$defs/burst" },
+        { "$ref": "#/$defs/invalidate" },
+        { "$ref": "#/$defs/awaitOriginHits" },
+        { "$ref": "#/$defs/expectOriginHits" },
+        { "$ref": "#/$defs/sleep" }
+      ]
+    },
+
+    "route": {
+      "type": "string",
+      "pattern": "^/",
+      "description": "An origin path, matched exactly. Query strings are ignored on the origin side: the runner appends a cache-busting parameter to every client request, and the origin must still recognize the route."
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^/",
+      "description": "A path relative to the consumer's base URL. The runner appends a unique 'rc' query parameter so a scenario is repeatable against a warm cache."
+    },
+    "method": {
+      "type": "string",
+      "pattern": "^[A-Z]+$",
+      "description": "HTTP method. Defaults to GET."
+    },
+    "headerMap": {
+      "type": "object",
+      "description": "Header field names to values. Lowercase names by convention. One value per field name: repeated field lines are not expressible today.",
+      "additionalProperties": { "type": "string" }
+    },
+    "originHeaderValue": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Each element is emitted as its own field line, in order — this is how a scenario programs a response carrying repeated field lines for one name (RFC 9110 §5.3), e.g. two 'Cache-Groups' lines."
+        }
+      ],
+      "description": "A single field line, or an ordered list of field lines under the same name."
+    },
+    "originHeaderMap": {
+      "type": "object",
+      "description": "Header field names to values, for origin-program only. Lowercase names by convention. A value may be a string (one field line) or an array of strings (that many field lines, in order) — see 'originHeaderValue'.",
+      "additionalProperties": { "$ref": "#/$defs/originHeaderValue" }
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60000,
+      "description": "How long to keep polling before failing the step. Defaults to 10000."
+    },
+
+    "originProgram": {
+      "properties": {
+        "step": { "const": "origin-program" },
+        "route": { "$ref": "#/$defs/route" },
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "headers": { "$ref": "#/$defs/originHeaderMap" },
+        "body": {
+          "type": "string",
+          "description": "Response body. '${n}' expands to this route's 1-based request ordinal and '${serial}' to the origin-wide one, so a refetch is distinguishable from a replayed store."
+        },
+        "delay_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000,
+          "description": "Think time before answering. Only for making a fetch reliably overlap concurrent requests."
+        }
+      },
+      "required": ["step", "route"],
+      "additionalProperties": false
+    },
+
+    "originHold": {
+      "properties": {
+        "step": { "const": "origin-hold" },
+        "route": { "$ref": "#/$defs/route" }
+      },
+      "required": ["step", "route"],
+      "additionalProperties": false
+    },
+
+    "originRelease": {
+      "properties": {
+        "step": { "const": "origin-release" },
+        "route": { "$ref": "#/$defs/route" }
+      },
+      "required": ["step", "route"],
+      "additionalProperties": false
+    },
+
+    "request": {
+      "properties": {
+        "step": { "const": "request" },
+        "method": { "$ref": "#/$defs/method" },
+        "path": { "$ref": "#/$defs/path" },
+        "headers": { "$ref": "#/$defs/headerMap" },
+        "body": { "type": "string" },
+        "expect": { "$ref": "#/$defs/expect" }
+      },
+      "required": ["step", "path", "expect"],
+      "additionalProperties": false
+    },
+
+    "requestBegin": {
+      "properties": {
+        "step": { "const": "request-begin" },
+        "id": { "type": "string", "minLength": 1 },
+        "method": { "$ref": "#/$defs/method" },
+        "path": { "$ref": "#/$defs/path" },
+        "headers": { "$ref": "#/$defs/headerMap" },
+        "body": { "type": "string" }
+      },
+      "required": ["step", "id", "path"],
+      "additionalProperties": false
+    },
+
+    "requestAwait": {
+      "properties": {
+        "step": { "const": "request-await" },
+        "allow_transport_error": { "type": "boolean", "default": false, "description": "Allow a bounded transport failure of this already-started request; later assertions remain mandatory." },
+        "id": { "type": "string", "minLength": 1 },
+        "expect": { "$ref": "#/$defs/expectWithoutDelta" }
+      },
+      "required": ["step", "id", "expect"],
+      "additionalProperties": false
+    },
+
+    "awaitResponse": {
+      "properties": {
+        "step": { "const": "await-response" },
+        "method": { "$ref": "#/$defs/method" },
+        "path": { "$ref": "#/$defs/path" },
+        "headers": { "$ref": "#/$defs/headerMap" },
+        "expect": { "$ref": "#/$defs/expectWithoutDelta" },
+        "timeout_ms": { "$ref": "#/$defs/timeoutMs" }
+      },
+      "required": ["step", "path", "expect"],
+      "additionalProperties": false
+    },
+
+    "burst": {
+      "properties": {
+        "step": { "const": "burst" },
+        "method": { "$ref": "#/$defs/method" },
+        "path": { "$ref": "#/$defs/path" },
+        "count": { "type": "integer", "minimum": 2, "maximum": 1000 },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+            "same_body": { "type": "boolean" },
+            "origin_delta": { "type": "integer", "minimum": 0 },
+            "origin_delta_max": { "type": "integer", "minimum": 0 }
+          }
+        }
+      },
+      "required": ["step", "path", "count", "expect"],
+      "additionalProperties": false
+    },
+
+    "invalidate": {
+      "properties": {
+        "step": { "const": "invalidate" },
+        "groups": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Group names for Cache-Group-Invalidation. The runner serializes them as a single RFC 9651 List of sf-string, sent as one field line. Mutually exclusive with 'header' and 'header_lines'."
+        },
+        "header": {
+          "type": "string",
+          "description": "Verbatim Cache-Group-Invalidation field value, for cases where the point is that it is malformed, sent as one field line. Mutually exclusive with 'groups' and 'header_lines'."
+        },
+        "header_lines": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Verbatim Cache-Group-Invalidation values, each emitted as its own field line under that name, in order — how a scenario proves a consumer combines repeated lines before parsing (spec §3.3.1 rule 8) on the §5 request surface itself, rather than only on a piggybacked response (which 'bhv-06' already covers). Mutually exclusive with 'groups' and 'header'."
+        },
+        "origin": {
+          "type": "string",
+          "description": "The origin to name in RADIS-Invalidation-Origin (spec §5.2.1), e.g. 'https://shop.example'. The runner serializes it as a single RFC 9651 sf-string Item, sent as one field line. The literal '${consumer_origin}' expands to the URI origin the runner's own requests reach the consumer at (its base URL, unchanged) — use it when a scenario's 'request' steps address the consumer directly with no Host override, so the origin named here is the one those stored responses actually belong to. Mutually exclusive with 'origin_header' and 'origin_lines'."
+        },
+        "origin_header": {
+          "type": "string",
+          "description": "Verbatim RADIS-Invalidation-Origin field value, for cases where the point is that it is malformed — not an sf-string, or not a serializable URI origin — sent as one field line. Also accepts '${consumer_origin}'. Mutually exclusive with 'origin' and 'origin_lines'."
+        },
+        "origin_lines": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Verbatim RADIS-Invalidation-Origin values, each emitted as its own field line under that name, in order — how a scenario sends the field twice to prove a consumer rejects the request rather than combining or picking one (spec §5.2.1: this field is an Item and MUST NOT be combined, the deliberate asymmetry with Cache-Group-Invalidation on the same request). Also accepts '${consumer_origin}' per element. Mutually exclusive with 'origin' and 'origin_header'."
+        },
+        "token": {
+          "enum": ["valid", "wrong", "none"],
+          "description": "Which credential to present: the operator's, one the consumer never issued, or none at all."
+        },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+            "status_in": {
+              "type": "array",
+              "items": { "type": "integer", "minimum": 100, "maximum": 599 },
+              "minItems": 1
+            }
+          }
+        }
+      },
+      "required": ["step", "token", "expect"],
+      "additionalProperties": false,
+      "not": {
+        "anyOf": [
+          { "required": ["groups", "header"] },
+          { "required": ["groups", "header_lines"] },
+          { "required": ["header", "header_lines"] },
+          { "required": ["origin", "origin_header"] },
+          { "required": ["origin", "origin_lines"] },
+          { "required": ["origin_header", "origin_lines"] }
+        ]
+      }
+    },
+
+    "awaitOriginHits": {
+      "properties": {
+        "step": { "const": "await-origin-hits" },
+        "route": { "$ref": "#/$defs/route" },
+        "count": { "type": "integer", "minimum": 1 },
+        "timeout_ms": { "$ref": "#/$defs/timeoutMs" }
+      },
+      "required": ["step", "route", "count"],
+      "additionalProperties": false
+    },
+
+    "expectOriginHits": {
+      "properties": {
+        "step": { "const": "expect-origin-hits" },
+        "route": { "$ref": "#/$defs/route" },
+        "count": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["step", "route", "count"],
+      "additionalProperties": false
+    },
+
+    "sleep": {
+      "properties": {
+        "step": { "const": "sleep" },
+        "ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Wall-clock time to wait. Capped deliberately: a scenario that needs more than five seconds is asserting on something other than a tiny TTL."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 21,
+          "description": "Which spec-level time semantic makes this wait necessary. A sleep without one is a race condition with a comment."
+        }
+      },
+      "required": ["step", "ms", "reason"],
+      "additionalProperties": false
+    },
+
+    "headerExpect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Field name, matched case-insensitively. Repeated field lines are joined with ', ' before matching (RFC 9110 §5.3)." },
+        "present": { "type": "boolean", "description": "Defaults to true. With false, no other matcher may be given." },
+        "contains": { "type": "string" },
+        "not_contains": { "type": "string" },
+        "matches": { "type": "string", "description": "Regular expression, restricted to the portable subset documented in README.md." },
+        "not_matches": { "type": "string" },
+        "cache_status_hit": { "type": "boolean", "description": "Cache-Status only: whether any String/Token cache member has a boolean true hit parameter. Bare ;hit and ;hit=?1 are equal; ;hit=?0, cache names and quoted text are not hit claims. RFC 8941 duplicate parameters are last-wins. An unsupported diagnostic structure makes the scenario incomplete, never silently no-hit. See README.md." }
+      },
+      "if": { "properties": { "present": { "const": false } }, "required": ["present"] },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["contains"] },
+            { "required": ["not_contains"] },
+            { "required": ["matches"] },
+            { "required": ["not_matches"] },
+            { "required": ["cache_status_hit"] }
+          ]
+        }
+      },
+      "else": {
+        "if": { "required": ["cache_status_hit"] },
+        "then": {
+          "properties": {
+            "name": { "pattern": "^[Cc][Aa][Cc][Hh][Ee]-[Ss][Tt][Aa][Tt][Uu][Ss]$" }
+          }
+        }
+      }
+    },
+
+    "expect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "status_in": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 100, "maximum": 599 },
+          "minItems": 1
+        },
+        "status_class": { "enum": ["1xx", "2xx", "3xx", "4xx", "5xx"] },
+        "body": { "type": "string" },
+        "body_contains": { "type": "string" },
+        "body_not_contains": { "type": "string" },
+        "body_matches": { "type": "string" },
+        "headers": { "type": "array", "items": { "$ref": "#/$defs/headerExpect" } },
+        "origin_delta": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Exactly how many requests the origin served while this request was outstanding. 0 is how 'served from the store' is proven without trusting the consumer's own reporting."
+        },
+        "origin_delta_max": { "type": "integer", "minimum": 0 }
+      }
+    },
+
+    "expectWithoutDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "As 'expect', minus the origin-delta assertions: a request that overlaps other work cannot attribute origin traffic to itself. Bracket the asynchronous region with expect-origin-hits instead.",
+      "properties": {
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "status_in": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 100, "maximum": 599 },
+          "minItems": 1
+        },
+        "status_class": { "enum": ["1xx", "2xx", "3xx", "4xx", "5xx"] },
+        "body": { "type": "string" },
+        "body_contains": { "type": "string" },
+        "body_not_contains": { "type": "string" },
+        "body_matches": { "type": "string" },
+        "headers": { "type": "array", "items": { "$ref": "#/$defs/headerExpect" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "id": "bhv-11-stale-while-revalidate-refreshes-once",
+  "name": "stale-while-revalidate serves stale immediately and refreshes exactly once",
+  "required": false,
+  "spec": "delivery-profile §3.1 rule 6; RFC 5861 §3",
+  "rationale": "Optional capability check: RFC 5861 permits this stale-serving behavior; baseline conformance does not require implementing it. A consumer claiming this capability must pass this check. The initial one-second lifetime makes the stored copy stale. Before refreshing, the origin is reprogrammed with a 300-second lifetime so Date rounding and the held response delay do not immediately expire the refreshed copy. Two claims are then checked with an origin gate. First: the stale copy is served *immediately*. The origin is held inside its handler for the whole step, so a response at all can only have come from the store — no latency measurement needed. Second: the refresh happens once. The gate counts the background fetch's arrival while it is provably still in flight, so 'exactly one' is asserted against a frozen origin rather than against a race.",
+  "steps": [
+    {
+      "step": "origin-program",
+      "route": "/bhv-11/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=1, stale-while-revalidate=300"
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-11/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "origin_delta": 1
+      }
+    },
+    {
+      "step": "sleep",
+      "ms": 1400,
+      "reason": "the max-age=1 freshness lifetime must elapse so the entry is stale-but-within-stale-while-revalidate (§3.1 rule 6, RFC 5861 §3)"
+    },
+    {
+      "step": "origin-program",
+      "route": "/bhv-11/resource",
+      "status": 200,
+      "headers": {
+        "cache-control": "public, max-age=300, stale-while-revalidate=300"
+      },
+      "body": "resource-${n}"
+    },
+    {
+      "step": "origin-hold",
+      "route": "/bhv-11/resource"
+    },
+    {
+      "step": "request",
+      "path": "/bhv-11/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-1",
+        "headers": [
+          {
+            "name": "cache-status",
+            "present": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "await-origin-hits",
+      "route": "/bhv-11/resource",
+      "count": 2,
+      "timeout_ms": 10000
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-11/resource",
+      "count": 2
+    },
+    {
+      "step": "origin-release",
+      "route": "/bhv-11/resource"
+    },
+    {
+      "step": "await-response",
+      "path": "/bhv-11/resource",
+      "expect": {
+        "status": 200,
+        "body": "resource-2"
+      },
+      "timeout_ms": 10000
+    },
+    {
+      "step": "expect-origin-hits",
+      "route": "/bhv-11/resource",
+      "count": 2
+    }
+  ]
+}
