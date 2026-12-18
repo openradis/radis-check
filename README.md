@@ -55,23 +55,22 @@ the_reference_edge_passes_the_behavioral_suite -- --nocapture`.)
 
 ## Install
 
-```sh
-cargo install radis-check
-```
-
-available once `radis-check` is published to crates.io (a launch-day
-step — see the ecosystem's release playbook; it publishes after
-`radis-core`, `radis-http`, and `radis-tower`). Until then, install
-straight from this repository:
+Install [radis-check 0.1.0](https://crates.io/crates/radis-check/0.1.0)
+from crates.io. The checker embeds the scenarios and can list them offline.
 
 ```sh
-cargo install --git https://github.com/openradis/radis-check --locked
+cargo install --locked radis-check --version 0.1.0
+radis-check consumer --list
 ```
 
-Either way you get a single self-contained binary: the conformance
-scenarios are embedded at compile time (see "Scenario provenance"
-below), so nothing else needs to be on disk. `radis-check consumer
---help` after either install path confirms it worked.
+For prebuilt Linux x86-64 packages, see the [installation guide](https://openradis.org/install.html).
+The OpenRADIS archive signing key has fingerprint
+`B51F EE2A F42A 521F 4D83 F2AA A10C 2D75 47AD 8761`.
+Compare the fingerprint before trusting the APT source. The [release files](https://github.com/openradis/radis-check/releases/tag/v0.1.0)
+include signed checksums for the standalone checker package, npm tarball and Python wheel.
+
+Only run scenarios against a test cache you control. The scenarios can invalidate
+cached responses.
 
 A failure fails on its first unmet assertion, and the runner reports which
 step, what it asserted, and what was actually on the wire — no "close

@@ -1,0 +1,40 @@
+name: Publish radis-check 0.1.0 to PyPI
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: radis-check-pypi-0.1.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'openradis/radis-check' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/radis-check/0.1.0/
+    permissions:
+      id-token: write
+    steps:
+      - name: Fetch and verify the reviewed release wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel='radis_check-0.1.0-py3-none-manylinux_2_34_x86_64.whl'
+          sha256='054100ace99fcaf9507bf6f7d9ed8d8694a1d8d3983c41c46b15e2664bb2f8e4'
+          mkdir dist
+          curl --fail --silent --show-error --location --retry 3 \
+            --proto '=https' --proto-redir '=https' \
+            --output "dist/$wheel" \
+            "https://github.com/openradis/radis-check/releases/download/v0.1.0/$wheel"
+          printf '%s  %s\n' "$sha256" "dist/$wheel" | sha256sum --strict --check -
+      - name: Publish with PyPI Trusted Publishing and PEP 740 attestations
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+          verify-metadata: true
+          attestations: true
